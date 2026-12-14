@@ -20,6 +20,9 @@ final class Prefs {
     String jreUrl() { return sp.getString("jreUrl", ""); }
     void jreUrl(String v) { sp.edit().putString("jreUrl", v).apply(); }
 
+    boolean bedrock() { return sp.getBoolean("bedrock", true); }
+    void bedrock(boolean v) { sp.edit().putBoolean("bedrock", v).apply(); }
+
     int ramMb() { return sp.getInt("ram", defaultRam()); }
     void ramMb(int v) { sp.edit().putInt("ram", v).apply(); }
 

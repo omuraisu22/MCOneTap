@@ -25,6 +25,8 @@ public class ServerService extends Service {
     // ---- shared state (same process) ----
     static volatile State state = State.STOPPED;
     static volatile String status = "停止中";
+    /** null = unknown/disabled, TRUE = Geyser started, FALSE = Geyser failed */
+    static volatile Boolean bedrockState;
     static final LinkedList<String> logBuf = new LinkedList<>();
     static final List<UiListener> listeners = new ArrayList<>();
     private static Process process;
@@ -174,6 +176,9 @@ public class ServerService extends Service {
         File dir = Installer.serverDir(this);
         Installer.write(new File(dir, "eula.txt"), "# Agreed in app UI (https://aka.ms/MinecraftEULA)\neula=true\n");
         ensureProperties(new File(dir, "server.properties"));
+        bedrockState = null;
+        if ("paper".equals(p.type())) new Plugins(inst.l).sync(dir, p.bedrock());
+        else if (p.bedrock()) log("[plugin] 統合版対応は Paper のみです（Vanilla では無効）");
         progress(-2, -2);
         if (state == State.STOPPING) { log("[app] 起動を中止しました"); return 0; }
 
@@ -204,8 +209,13 @@ public class ServerService extends Service {
             while ((line = r.readLine()) != null) {
                 log(line);
                 dg.scan(line);
+                if (line.contains("[Geyser") && (line.contains("Started Geyser") || line.contains("Done ("))) bedrockState = Boolean.TRUE;
+                if (line.contains("[Geyser") && (line.contains("Shutting down Geyser") || line.contains("Failed to start"))) bedrockState = Boolean.FALSE;
                 if (state == State.STARTING && line.contains("Done (") && line.contains("For help")) {
-                    setState(State.RUNNING, "稼働中");
+                    String extra = "";
+                    if ("paper".equals(p.type()) && p.bedrock())
+                        extra = bedrockState == Boolean.FALSE ? "（統合版は起動失敗: ログの Geyser を確認）" : "（統合版OK）";
+                    setState(State.RUNNING, "稼働中" + extra);
                     updateNotification("稼働中 " + MainActivity.addressText(this, p.port()));
                 }
             }

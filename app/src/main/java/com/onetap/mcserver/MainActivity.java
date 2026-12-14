@@ -27,7 +27,7 @@ public class MainActivity extends Activity implements ServerService.UiListener {
     private TextView txtStatus, txtLog, txtAddress;
     private ProgressBar progress;
     private ScrollView scroll;
-    private CheckBox chkEula;
+    private CheckBox chkEula, chkBedrock;
     private Spinner spType;
     private EditText edtVersion, edtRam, edtCmd;
     private Prefs prefs;
@@ -57,6 +57,9 @@ public class MainActivity extends Activity implements ServerService.UiListener {
         edtVersion.setText(prefs.version());
         edtRam.setText(String.valueOf(prefs.ramMb()));
         chkEula.setChecked(prefs.eula());
+        chkBedrock = findViewById(R.id.chkBedrock);
+        chkBedrock.setChecked(prefs.bedrock());
+        chkBedrock.setOnCheckedChangeListener((v, c) -> prefs.bedrock(c));
         chkEula.setOnCheckedChangeListener((v, c) -> prefs.eula(c));
         chkEula.setOnLongClickListener(v -> {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://aka.ms/MinecraftEULA")));
@@ -198,10 +201,16 @@ public class MainActivity extends Activity implements ServerService.UiListener {
         btnPower.setBackground(g);
         btnPower.setText(label);
         boolean stopped = s == ServerService.State.STOPPED;
-        spType.setEnabled(stopped); edtVersion.setEnabled(stopped); edtRam.setEnabled(stopped);
+        spType.setEnabled(stopped); edtVersion.setEnabled(stopped); edtRam.setEnabled(stopped); chkBedrock.setEnabled(stopped);
         if (stopped) progress.setVisibility(View.GONE);
-        txtAddress.setText(s == ServerService.State.RUNNING
-                ? "接続先: " + addressText(this, prefs.port()) : "");
+        String addr = "";
+        if (s == ServerService.State.RUNNING) {
+            addr = "Java版: " + addressText(this, prefs.port());
+            if ("paper".equals(prefs.type()) && prefs.bedrock() && ServerService.bedrockState != Boolean.FALSE)
+                addr += "\n統合版: 上と同じIP / ポート " + Plugins.BEDROCK_PORT
+                        + "\n（同じWi-Fiなら「フレンド」タブのLANゲームにも表示されます）";
+        }
+        txtAddress.setText(addr);
     }
 
     static String addressText(Context c, int port) {

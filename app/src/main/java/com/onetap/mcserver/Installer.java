@@ -264,7 +264,7 @@ final class Installer {
                 if (v.contains("-pre") || v.contains("-rc") || v.contains("snapshot")) continue;
                 try {
                     JSONObject b = Net.getJson(base + "/versions/" + v + "/builds/latest");
-                    if (!"STABLE".equalsIgnoreCase(b.optString("channel", "STABLE")) && version == null) continue;
+                    if (!"STABLE".equalsIgnoreCase(b.optString("channel", "STABLE")) && (version == null || version.isEmpty())) continue;
                     JSONObject d = b.getJSONObject("downloads");
                     JSONObject def = d.has("server:default") ? d.getJSONObject("server:default") : d.getJSONObject(d.keys().next());
                     l.log("[installer] Paper " + v + " build " + b.opt("id"));

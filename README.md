@@ -9,6 +9,7 @@ Android スマホ単体で Minecraft Java版サーバーを立てるアプリ。
    - 初回のみ Java(TermuxのOpenJDK 25、約110MB) とサーバー本体を自動ダウンロード（Wi-Fi推奨、空き容量400MB程度必要）
 4. 「稼働中」になったら表示された IP に、同じ Wi-Fi の PC から接続
 
+- 統合版(スマホ/Switch/Xbox/PS)から参加: 「統合版からも参加OK」にチェック（Paperのみ）。Geyser + Floodgate + ViaVersion を自動導入し、同じIPのポート 19132 で入れます。同じWi-Fiならフレンドタブの「LANゲーム」にも表示されます
 - 停止: 赤ボタン or 通知の「停止」（ワールドは自動保存）
 - コマンド: 下の欄に `op 名前` などを入力
 - 詳細設定: 停止中に起動ボタンを長押し（Java再取得 / JRE URL手動指定 / ワールド初期化）
