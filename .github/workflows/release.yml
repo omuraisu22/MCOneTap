@@ -1,6 +1,13 @@
 name: Release APK
 
-# v で始まるタグ (例: v0.7) を push すると APK をビルドして Releases に公開する
+# v で始まるタグ (例: v0.8) を push すると、リリース用の鍵で署名した APK をビルドして Releases に公開する。
+# 署名鍵とパスワードは GitHub の Secrets から受け取る（リポジトリには置かない）。
+# 必要な Secrets（Settings → Secrets and variables → Actions）:
+#   RELEASE_KEYSTORE_BASE64 … 鍵ファイルを base64 という文字の形に変えたもの
+#   RELEASE_STORE_PASSWORD  … 鍵ファイルのパスワード
+#   RELEASE_KEY_ALIAS       … 鍵の名前（alias）
+#   RELEASE_KEY_PASSWORD    … 鍵のパスワード
+# 1つでも欠けていたら、デバッグ鍵で代わりに出したりせず、失敗して止まる。
 on:
   push:
     tags: ['v*']
@@ -30,13 +37,45 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
 
-      - name: Build APK
+      - name: Restore signing key from Secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::署名用の Secret がありません:$missing  （Settings → Secrets and variables → Actions で登録してください）"
+            exit 1
+          fi
+          # 鍵ファイルを一時フォルダに復元する（ジョブが終わると消える）
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon \
+          ./gradlew assembleRelease --no-daemon \
             -PappVersionName=${{ steps.ver.outputs.name }} \
             -PappVersionCode=${{ steps.ver.outputs.code }}
-          cp app/build/outputs/apk/debug/app-debug.apk MCOneTap-${{ steps.ver.outputs.name }}.apk
+          cp app/build/outputs/apk/release/app-release.apk MCOneTap-${{ steps.ver.outputs.name }}.apk
+
+      - name: Check the APK is signed with the release key
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs MCOneTap-${{ steps.ver.outputs.name }}.apk
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -51,6 +90,23 @@ jobs:
           prerelease: true
           generate_release_notes: true
           body: |
-            Android でマイクラ (Java版) サーバーをワンタップで起動するアプリ。
-            APK をダウンロードしてインストールしてください（「提供元不明のアプリ」の許可が必要）。
-            前のバージョンからそのまま上書きインストールできます。
+            Android でマイクラ (Java版) サーバーをワンタップで起動するアプリです。
+            APK をダウンロードしてインストールしてください（「提供元不明のアプリ」の許可が必要です）。
+
+            ## ⚠️ v0.7 以前を使っている人へ（必ず読んでください）
+            この版から、アプリの「署名」（作った人を証明する印）が新しくなりました。
+            そのため、古い版の上にそのまま上書きインストールすることはできません。
+            古い版をアンインストールすると、**ワールドなどのデータも一緒に消えます。** 次の順番で進めてください。
+
+            1. アプリでサーバーを停止する
+            2. スマホの `Android/data/com.onetap.mcserver/files/server/` フォルダを、まるごと別の場所へコピーする
+               （Android 11 以降はスマホのファイルアプリからこのフォルダを開けないことが多いです。
+               PC に USB でつないで、PC 側にコピーするのが確実です）
+            3. 古いワンタップ鯖をアンインストールする
+            4. この APK をインストールする（**まだ起動ボタンは押さない**。押すと新しいワールドが作られ、戻したワールドと混ざってしまいます）
+            5. コピーしておいた `server` フォルダを、`Android/data/com.onetap.mcserver/files/` の中に戻す
+               （`com.onetap.mcserver` や `files` のフォルダがなければ、同じ名前で作ってください）
+            6. アプリの起動ボタンを押す
+
+            古い版の署名鍵は公開されてしまったため、今後「古い版のアップデート」と称する APK が配られても、
+            この Releases ページ以外から入手したものは入れないでください。

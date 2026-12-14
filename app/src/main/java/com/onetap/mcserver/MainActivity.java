@@ -126,7 +126,9 @@ public class MainActivity extends Activity implements ServerService.UiListener {
             else if (w == 1) { new java.io.File(Installer.serverDir(this), ".jar-tag").delete(); toast("次回起動時に再取得します"); }
             else if (w == 2) {
                 EditText e = new EditText(this); e.setText(prefs.jreUrl()); e.setHint("https://…/jre21-arm64.tar.xz");
-                new AlertDialog.Builder(this).setTitle("JRE (.tar.xz) のURL").setView(e)
+                new AlertDialog.Builder(this).setTitle("JRE (.tar.xz) のURL")
+                        .setMessage("自分で指定したURLは、中身が本物かどうか（ハッシュ）を照合できません。信頼できる配布元のものだけを使ってください。空にすると、照合ありの通常の取得方法に戻ります。")
+                        .setView(e)
                         .setPositiveButton("保存", (dd, ww) -> { prefs.jreUrl(e.getText().toString()); Installer.deleteRec(Installer.jreDir(this)); })
                         .setNegativeButton("キャンセル", null).show();
             } else if (w == 3) {

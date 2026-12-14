@@ -6,3 +6,8 @@ local.properties
 .idea/
 *.iml
 *.zip
+
+# 署名鍵とそのパスワードは絶対にリポジトリに入れない
+*.keystore
+*.jks
+keystore.properties

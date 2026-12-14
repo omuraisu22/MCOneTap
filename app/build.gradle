@@ -1,5 +1,19 @@
 plugins { id 'com.android.application' }
 
+// ---- リリース用の署名鍵の読み込み -------------------------------------------------
+// 先に環境変数（GitHub Actions 用）を見て、なければ keystore.properties（自分のPC用）を見る。
+def releaseSigning = [:]
+def ksPropsFile = rootProject.file('keystore.properties')
+def ksProps = new Properties()
+if (ksPropsFile.exists()) ksPropsFile.withInputStream { ksProps.load(it) }
+def pick = { String envName, String propName -> System.getenv(envName) ?: ksProps.getProperty(propName) }
+releaseSigning.storeFile = pick('RELEASE_KEYSTORE_FILE', 'storeFile')
+releaseSigning.storePassword = pick('RELEASE_STORE_PASSWORD', 'storePassword')
+releaseSigning.keyAlias = pick('RELEASE_KEY_ALIAS', 'keyAlias')
+releaseSigning.keyPassword = pick('RELEASE_KEY_PASSWORD', 'keyPassword')
+releaseSigning.ready = [releaseSigning.storeFile, releaseSigning.storePassword,
+                        releaseSigning.keyAlias, releaseSigning.keyPassword].every { it }
+
 android {
     namespace 'com.onetap.mcserver'
     compileSdk 34
@@ -13,13 +27,25 @@ android {
         versionName(project.findProperty('appVersionName') ?: '1.0')
     }
     signingConfigs {
-        // どの環境でビルドしても同じ鍵で署名し、上書きインストールできるようにする
-        // (テスト用の公開鍵です。Playストア配布には使わないこと)
-        debug {
-            storeFile file('signing/onetap-debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        // リリース用の署名鍵。鍵ファイルもパスワードもリポジトリには置かず、外から受け取る。
+        //   - 自分のPC: リポジトリ直下の keystore.properties（Git には入らない）から読む
+        //   - GitHub Actions: Secrets から環境変数で受け取る（RELEASE_KEYSTORE_FILE など）
+        // 鍵がそろっていなければ、このファイルの最後にある確認処理でリリースビルドを止める。
+        if (releaseSigning.ready) {
+            release {
+                storeFile rootProject.file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+        // デバッグ版は、各PCに自動で作られる標準のデバッグ鍵（~/.android/debug.keystore）で署名される。
+        // この鍵はリリース版と違うので、デバッグ版をリリース版の上に上書きインストールすることはできない。
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (releaseSigning.ready) signingConfig signingConfigs.release
         }
     }
     compileOptions {
@@ -37,4 +63,23 @@ android {
 
 dependencies {
     implementation 'org.tukaani:xz:1.10'
+}
+
+// リリースビルドを始める前に、署名鍵がそろっているかを確かめる。
+// そろっていなければ、署名なしの APK を作ったりせず、分かりやすいエラーで止める。
+tasks.configureEach { t ->
+    if (t.name == 'preReleaseBuild') {
+        t.doFirst {
+            if (!releaseSigning.ready) {
+                throw new GradleException(
+                    "リリース用の署名鍵が設定されていません。\n" +
+                    "  自分のPC: リポジトリ直下に keystore.properties を作り、storeFile / storePassword / keyAlias / keyPassword を書いてください。\n" +
+                    "  GitHub Actions: Secrets に RELEASE_KEYSTORE_BASE64 / RELEASE_STORE_PASSWORD / RELEASE_KEY_ALIAS / RELEASE_KEY_PASSWORD を登録してください。\n" +
+                    "  （普段の動作確認なら ./gradlew assembleDebug は鍵なしでビルドできます）")
+            }
+            if (!rootProject.file(releaseSigning.storeFile).isFile()) {
+                throw new GradleException("署名鍵のファイルが見つかりません: " + releaseSigning.storeFile)
+            }
+        }
+    }
 }

@@ -44,26 +44,41 @@ final class Plugins {
         writeGeyserConfig(new File(plugins, "Geyser-Spigot/config.yml"));
     }
 
-    /** Downloads the newest build when it changed. Keeps the old jar if the network fails. */
+    /**
+     * 新しい版が出ていればダウンロードする。配布元 API が出しているハッシュと照合し、
+     * 合ったものだけを plugins フォルダに置く。
+     * ネットにつながらない・照合に失敗したときは、前から置いてある jar をそのまま使う。
+     */
     private void update(File plugins, String id, String jarName, boolean geyserProject) {
         File jar = new File(plugins, jarName);
         File marker = new File(plugins, "." + id + "-build");
         try {
             String build, url;
+            Net.Checksum sum;
             if (geyserProject) {
+                // GeyserMC のダウンロード API: downloads.spigot.sha256 にハッシュが載っている
                 JSONObject b = Net.getJson(GEYSER_API + id + "/versions/latest/builds/latest");
                 build = b.getString("version") + "-" + b.getInt("build");
                 url = GEYSER_API + id + "/versions/" + b.getString("version") + "/builds/" + b.getInt("build") + "/downloads/spigot";
+                sum = Net.Checksum.sha256(b.getJSONObject("downloads").getJSONObject("spigot").getString("sha256"), -1);
             } else {
+                // Hangar（PaperMC のプラグイン配布所）: downloads.PAPER.fileInfo に sha256 とサイズが載っている
                 build = Net.getText(HANGAR_API + "ViaVersion/latestrelease").trim();
-                url = HANGAR_API + "ViaVersion/versions/" + build + "/PAPER/download";
+                JSONObject info = Net.getJson(HANGAR_API + "ViaVersion/versions/" + build)
+                        .getJSONObject("downloads").getJSONObject("PAPER");
+                JSONObject file = info.getJSONObject("fileInfo");
+                String direct = info.optString("downloadUrl", "");
+                url = !direct.isEmpty() && !"null".equals(direct) ? direct
+                        : HANGAR_API + "ViaVersion/versions/" + build + "/PAPER/download";
+                sum = Net.Checksum.sha256(file.getString("sha256Hash"), file.optLong("sizeBytes", -1));
             }
             String have = marker.exists() ? Installer.read(marker).trim() : "";
             if (jar.isFile() && build.equals(have)) return;
             l.status(jarName + " をダウンロード中…");
             l.log("[plugin] " + jarName + " " + build);
-            Net.download(url, jar, l::progress);
-            Installer.write(marker, build);
+            Net.download(url, jar, l::progress, sum); // 照合が通ったときだけ jar が置き換わる
+            l.log("[plugin] ✓ " + jarName + " のハッシュが一致しました");
+            Installer.write(marker, build);           // 完了の目印は照合の後に書く
         } catch (Exception e) {
             l.log("[plugin] " + jarName + " の取得に失敗: " + e.getMessage() + (jar.isFile() ? "（前のものを使います）" : ""));
         }
